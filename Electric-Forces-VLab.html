@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PhET-Style Electric Forces Lab</title>
+<style>
+body { margin:0; font-family: Arial; background:#020617; color:white; overflow:hidden; }
+#ui, #panel {
+  position:absolute; top:10px;
+  background:rgba(15,23,42,0.9);
+  padding:12px; border-radius:14px;
+}
+#ui { left:10px; width:260px; }
+#panel { right:10px; width:260px; }
+button, input {
+  margin:4px; padding:8px;
+  border-radius:8px; border:none; width:100%;
+  background:#1e293b; color:white;
+}
+canvas { display:block; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+<b>⚡ Electric Forces Lab</b>
+<button onclick="mode='add+'">➕ Positive</button>
+<button onclick="mode='add-'">➖ Negative</button>
+<button onclick="mode='move'">✋ Move</button>
+<button onclick="mode='delete'">❌ Delete</button>
+<button onclick="resetAll()">🔄 Reset</button>
+
+<hr>
+<label><input type="checkbox" id="field" checked> Field</label>
+<label><input type="checkbox" id="lines" checked> Field Lines</label>
+<label><input type="checkbox" id="force" checked> Force Vectors</label>
+
+<hr>
+<label>Charge Strength</label>
+<input type="range" min="1" max="5" value="1" id="strength">
+
+<button onclick="toggleTest()">⚪ Test Charge</button>
+</div>
+
+<div id="panel">
+<b>📊 Info</b>
+<div id="info">Move mouse</div>
+
+<hr>
+<b>🎯 Mission</b>
+<div id="mission">Add two charges</div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+resize(); window.addEventListener('resize',resize);
+
+let charges=[],mode='add+',drag=null,test=null;
+
+canvas.addEventListener('mousedown',e=>{
+ let {x,y}=mouse(e);
+ if(mode==='move'){
+  charges.forEach((c,i)=>{if(dist(x,y,c.x,c.y)<15) drag=i;});
+} else if(mode==='delete'){
+  charges = charges.filter(c => dist(x,y,c.x,c.y) > 15);
+} else {
+  let s=document.getElementById('strength').value;
+  charges.push({x,y,q:(mode==='add+'?1:-1)*s});
+ }
+});
+canvas.addEventListener('mousemove',e=>{
+ let {x,y}=mouse(e);
+ if(drag!==null){charges[drag].x=x; charges[drag].y=y;}
+ let f=field(x,y);
+ document.getElementById('info').innerHTML=`E=${mag(f).toFixed(2)}`;
+});
+canvas.addEventListener('mouseup',()=>drag=null);
+
+function mouse(e){let r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+function dist(x1,y1,x2,y2){return Math.hypot(x1-x2,y1-y2);} 
+
+function field(x,y){
+ let Ex=0,Ey=0;
+ charges.forEach(c=>{
+  let dx=x-c.x,dy=y-c.y;
+  let r=Math.sqrt(dx*dx+dy*dy)+0.5;
+  let f=c.q/(r*r);
+  Ex+=f*dx/r;
+  Ey+=f*dy/r;
+ });
+ return{Ex,Ey};
+}
+function mag(f){return Math.hypot(f.Ex,f.Ey);} 
+
+function drawField(){
+ for(let x=0;x<canvas.width;x+=25){
+  for(let y=0;y<canvas.height;y+=25){
+   let f=field(x,y);
+   let a=Math.atan2(f.Ey,f.Ex);
+   ctx.beginPath();
+   ctx.moveTo(x,y);
+   ctx.lineTo(x+Math.cos(a)*12,y+Math.sin(a)*12);
+   ctx.strokeStyle='#facc15'; ctx.stroke();
+  }
+ }
+}
+
+function drawLines(){
+ charges.forEach(c=>{
+  if(c.q<=0) return;
+  for(let a=0;a<Math.PI*2;a+=Math.PI/12){
+   let x=c.x+Math.cos(a)*12;
+   let y=c.y+Math.sin(a)*12;
+   ctx.beginPath(); ctx.moveTo(x,y);
+   for(let i=0;i<200;i++){
+    let f=field(x,y);
+    let m=mag(f); if(m<0.01) break;
+    x+=f.Ex/m*3; y+=f.Ey/m*3;
+    ctx.lineTo(x,y);
+   }
+   ctx.strokeStyle='#22c55e'; ctx.stroke();
+  }
+ });
+}
+
+function drawForces(){
+ charges.forEach(c=>{
+  let f=field(c.x,c.y);
+  ctx.beginPath();
+  ctx.moveTo(c.x,c.y);
+  ctx.lineTo(c.x+f.Ex*50,c.y+f.Ey*50);
+  ctx.strokeStyle='white'; ctx.stroke();
+ });
+}
+
+function drawCharges(){
+ charges.forEach(c=>{
+  ctx.beginPath(); ctx.arc(c.x,c.y,12,0,Math.PI*2);
+  ctx.fillStyle=c.q>0?'#ef4444':'#3b82f6'; ctx.fill();
+ });
+}
+
+function updateTest(){
+ if(!test) return;
+ let f=field(test.x,test.y);
+ test.vx+=f.Ex*0.2; test.vy+=f.Ey*0.2;
+ test.x+=test.vx; test.y+=test.vy;
+ ctx.beginPath(); ctx.arc(test.x,test.y,5,0,Math.PI*2);
+ ctx.fillStyle='white'; ctx.fill();
+}
+
+// 🎯 MISSION SYSTEM (added only)
+function updateMission(){
+ let text="";
+ if(charges.length===0) text="Add a charge";
+ else if(charges.length===1) text="Add another charge";
+ else if(charges.length>=2){
+  if(charges[0].q*charges[1].q<0) text="✔ Great! Opposite charges attract";
+  else text="⚠ Try opposite charges";
+ }
+ document.getElementById('mission').innerText=text;
+}
+
+function toggleTest(){test={x:200,y:200,vx:0,vy:0};}
+function resetAll(){charges=[]; test=null;}
+
+function animate(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(document.getElementById('field').checked) drawField();
+ if(document.getElementById('lines').checked) drawLines();
+ if(document.getElementById('force').checked) drawForces();
+ drawCharges(); updateTest();
+ updateMission();
+ requestAnimationFrame(animate);
+}
+
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+animate();
+</script>
+
+</body>
+</html>
